@@ -23,7 +23,9 @@ Open MangaDex or MangaPill, clear the title field and open Filters. Set **Status
 
 ## Troubleshooting
 
-If a site asks for verification, open it in Mangayomi's WebView and retry. If a chapter is missing, check the source website before switching sources. Some sites supply incomplete dates. MangaBat and MangaKakalot infer a missing year from nearby chapters. A site redesign or access restriction may affect search and page loading.
+MangaFire 2.2.0 uses the v2 catalog and reports HTTP errors separately from empty searches. If it fails, note the error and whether you were browsing, opening a title or loading pages.
+
+MangaKakalot 0.0.9 leaves the user agent to Mangayomi. If verification is requested, open the site in the source WebView. If it loops, close the WebView, switch once between Wi-Fi and mobile data, then open the WebView again. Keep the connection stable through verification. If only the embedded browser fails, try MangaBat while the site or app addresses compatibility. Verification requires the site to accept your browser. If a chapter is missing, check the source website before switching sources. Some sites supply incomplete dates. MangaBat and MangaKakalot infer a missing year from nearby chapters. A site redesign or access restriction may affect search and page loading.
 
 For a single source, substitute `mangadex.json`, `mangabat.json`, `mangapill.json`, `mangakakalot.json`, `weebcentral.json`, `atsumaru.json` or `mangafire.json` for the final `index.json` in the address above.
 

@@ -11,14 +11,14 @@
     "isNsfw": false,
     "hasCloudflare": false,
     "sourceCodeUrl": "https://raw.githubusercontent.com/Amry-droid/mangayomi-manga-pair/main/extensions/mangafire.js",
-    "apiUrl": "https://mangafire.to/api",
-    "version": "2.1.2",
+    "apiUrl": "https://mangafire.to/api/v2",
+    "version": "2.2.0",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,
     "appMinVerReq": "0.5.0",
     "additionalParams": "",
     "sourceCodeLanguage": 1,
-    "notes": "English chapters by default. Choose volumes in source preferences."
+    "notes": "Updated English catalog, chapter lists and reader for API v2."
   }
 ]

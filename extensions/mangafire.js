@@ -12,8 +12,8 @@ const mangayomiSources = [
         "isNsfw": false,
         "hasCloudflare": false,
         "sourceCodeUrl": "",
-        "apiUrl": "https://mangafire.to/api",
-        "version": "2.1.2",
+        "apiUrl": "https://mangafire.to/api/v2",
+        "version": "2.2.0",
         "isManga": true,
         "itemType": 0,
         "isFullData": false,
@@ -40,198 +40,103 @@ class DefaultExtension extends MProvider {
     }
 
     getHeaders() {
-        return {
-            Referer: "https://mangafire.to",
-            Origin: "https://mangafire.to",
-            "User-Agent": "MangaYomi"
-        };
+        return { Referer: this.source.baseUrl + "/", Origin: this.source.baseUrl };
     }
 
     async requestAPI(slug) {
-        var api = `${this.getBaseUrl()}/api/${slug}`
-        var vrf = this.generateVRF(slug);
-        var appendChar = slug.includes("=") ? "&" : "?";
-        api += `${appendChar}vrf=${vrf}`
-        var res = await this.client.get(api, this.getHeaders());
-        if (res.statusCode != 200) return null;
-        return JSON.parse(res.body);
+        const api = this.getBaseUrl() + "/api/v2" + slug;
+        const separator = slug.includes("?") ? "&" : "?";
+        const headers = Object.assign({}, this.getHeaders(), { Accept: "application/json" });
+        const res = await this.client.get(api + separator + "vrf=" + this.generateVRF(slug), headers);
+        const code = Number(res.statusCode);
+        if (code === 429) throw new Error("MangaFire request limit reached. Wait a minute and retry.");
+        if (code === 403 || code === 401) throw new Error("MangaFire denied the request (HTTP " + code + "). Check the site in WebView.");
+        if (code >= 400) throw new Error("MangaFire HTTP " + code + ". Retry later.");
+        let body;
+        try { body = JSON.parse(res.body); }
+        catch (_) { throw new Error("MangaFire returned a web page instead of data. Check the site in WebView."); }
+        if (!body || body.errors || body.error || body.success === false)
+            throw new Error("MangaFire: " + String(body?.message || "request rejected").slice(0, 150));
+        return body;
     }
 
-    async searchManga({ keyword = "", order = "relevance", page = "1" }) {
-        var slug = "/titles?"
-        if (keyword.length > 0) slug += `keyword=${keyword}&`
-        slug += `limit=30&order[${order}]=desc&page=${page}`
+    items(response) {
+        const items = Array.isArray(response.data) ? response.data : response.data?.items || response.items;
+        if (!Array.isArray(items)) throw new Error("MangaFire returned an unexpected list format.");
+        return items;
+    }
 
-        var list = [];
-        var hasNextPage = false;
+    more(meta, page) {
+        const flag = meta?.has_more ?? meta?.hasNext;
+        if (flag != null) return flag === true || flag === 1 || flag === "1" || flag === "true";
+        return Number(meta?.last_page || 1) > page;
+    }
 
-        var res = await this.requestAPI(slug);
-        if (res != null) {
-            if (res.hasOwnProperty("errors")) throw new Error(res.message);
-            hasNextPage = res.meta.hasNext
+    image(item) {
+        const p = item.poster;
+        return p?.large || p?.medium || p?.small || (typeof p === "string" ? p : "");
+    }
 
-            res['items'].forEach(item => {
-                var name = item.title
-                var link = item.hid
-                var imageUrl = item.poster.small
+    async catalog(page, order, query) {
+        page = Math.max(1, Number(page) || 1);
+        const sort = order ? "order[" + order + "]=desc&" : "";
+        const title = query ? "keyword=" + encodeURIComponent(query) + "&" : "";
+        const response = await this.requestAPI("/titles?" + title + sort + "languages[]=en&page=" + page + "&limit=50");
+        const list = this.items(response).filter(m => m.title && (m.id || m.hid)).map(m => ({
+            name: m.title, link: String(m.id || m.hid), imageUrl: this.image(m)
+        }));
+        return { list, hasNextPage: list.length > 0 && this.more(response.meta, page) };
+    }
 
-                list.push({ name, imageUrl, link });
-            });
+    async getPopular(page) { return this.catalog(page, "views_30d"); }
+    async getLatestUpdates(page) { return this.catalog(page, "chapter_updated_at"); }
+    async search(query, page) {
+        const title = (query || "").trim();
+        return title ? this.catalog(page, "", title) : this.getPopular(page);
+    }
+
+    async releases(path, kind) {
+        const list = [], seen = new Set();
+        for (let page = 1; page <= 100; page++) {
+            const res = await this.requestAPI(path + "/" + kind + "?language=en&order=desc&page=" + page + "&limit=200&with_total=1");
+            const before = list.length;
+            for (const c of this.items(res)) {
+                if (!c.id || seen.has(c.id) || (c.language && c.language !== "en")) continue;
+                seen.add(c.id);
+                const label = (kind === "volumes" ? "Volume " : "Chapter ") + (c.number ?? "");
+                const raw = String(c.created_at || c.createdAt || "");
+                const stamp = /^[0-9]{10}$/.test(raw) ? Number(raw)*1000 :
+                    /^[0-9]{13}$/.test(raw) ? Number(raw) : Date.parse(raw);
+                list.push({ name: label + (c.name ? " - " + c.name : ""), url: "/" + kind + "/" + c.id,
+                    scanlator: c.type || "", dateUpload: isNaN(stamp) ? "" : String(stamp) });
+            }
+            if (list.length === before || !this.more(res.meta, page)) break;
         }
-
-        return { list, hasNextPage };
-    }
-
-    async getPopular(page) {
-        return await this.searchManga({ order: "score", page: page });
-    }
-
-    async getLatestUpdates(page) {
-        return await this.searchManga({ order: "chapter_updated_at", page: page });
-    }
-
-    async search(query, page, filters) {
-        return await this.searchManga({ keyword: encodeURIComponent((query || "").trim()), page: page });
+        return list;
     }
 
     async getDetail(url) {
-        function statusCode(status) {
-            return (
-                {
-                    "releasing": 0,
-                    "finished": 1,
-                }[status] ?? 5
-            );
-        }
-
-        var baseUrl = this.getBaseUrl()
-        var mangaId = url
-        if (url.includes(baseUrl)) {
-            mangaId = url.split("/title/")[1]
-        }
-
-        var link = `${baseUrl}/title/${mangaId}`
-        var description = ""
-        var genre = []
-        var status = 5
-        var chapters = []
-        var slug = `/titles/${mangaId}`
-        var res = await this.requestAPI(slug);
-
-        if (res != null) {
-            if (res.hasOwnProperty("message")) throw new Error(res.message);
-
-            var data = res.data
-            var name = data.title
-            var imageUrl = data.poster.medium
-            description = data.synopsisHtml
-            status = statusCode(data.status || res.status)
-            data['genres'].forEach(item => {
-                genre.push(item.title)
-            })
-
-            var prefLang = "en"
-            var readingType = this.getPreference("mf_reading_type") || "chapters"
-            var isVolumeEmpty = false;
-
-            if (readingType.startsWith("v")) {
-                var volSlug = `${slug}/${readingType}`
-                res = await this.requestAPI(volSlug)
-                if (res == null || !res.items) {
-                    readingType = "chapters";
-                    isVolumeEmpty = true;
-                } else {
-                    var items = res.items
-                    if (items.length > 0) {
-                        items.forEach(item => {
-                            var volLang = item.language
-                            if (volLang == prefLang) {
-                                var number = item.number
-                                var volumeTitle = `Volume ${number}`
-                                var volumeId = item.id
-                                var description = `Includes ${item.chapterCount} chapters`
-
-                                chapters.push({
-                                    name: volumeTitle,
-                                    url: `/${readingType}/${volumeId}`,
-                                    description,
-                                })
-                            }
-                        })
-                        if (chapters.length == 0) {
-                            //throw new Error("Volumes for " + prefLang + "language not available.");
-                            readingType = "chapters"
-                            isVolumeEmpty = true;
-                        } else {
-                            isVolumeEmpty = false;
-                        }
-                    } else {
-                        readingType = "chapters"
-                        isVolumeEmpty = true;
-                    }
-                }
-            }
-
-            if (readingType.startsWith("c") || isVolumeEmpty) {
-                slug = `${slug}/${readingType}?language=${prefLang}&limit=200`
-                var pageNum = 1
-                var shouldContinue = true
-
-                const seen = new Set();
-                while (shouldContinue && pageNum <= 100) {
-                    var newSlug = `${slug}&page=${pageNum}`
-                    res = await this.requestAPI(newSlug)
-                    if (!res || !res.items || !res.items.length) break
-                    var meta = res.meta
-                    shouldContinue = !!meta?.hasNext
-                    const before = chapters.length;
-
-                    res['items'].forEach(item => {
-                        var number = item.number
-                        var chapterNum = `Chapter ${number}`
-                        var scanlator = item.type
-                        var chapterTitle = item.name || ""
-                        chapterTitle = chapterTitle.length > 1 ? `${chapterNum}: ${chapterTitle}` : chapterNum
-                        var chapterId = item.id
-                        if (seen.has(chapterId)) return;
-                        seen.add(chapterId);
-                        const raw = String(item.createdAt || "");
-                        const stamp = /^[0-9]{10}$/.test(raw) ? Number(raw) * 1000 :
-                            /^[0-9]{13}$/.test(raw) ? Number(raw) : Date.parse(raw);
-                        var dateUpload = isNaN(stamp) ? "" : String(stamp);
-
-                        chapters.push({
-                            name: chapterTitle,
-                            url: `/${readingType}/${chapterId}`,
-                            scanlator,
-                            dateUpload,
-                        })
-                    })
-                    if (chapters.length === before) break;
-                    pageNum++
-                }
-            }
-
-        }
-
-        if (!res && !chapters.length) throw new Error("MangaFire could not load this title. Try again later.");
-        return { name, imageUrl, link, description, genre, status, chapters };
+        const last = String(url).split(/[?#]/)[0].split("/").filter(Boolean).pop() || "";
+        const id = last.includes(".") ? last.split(".").pop() : last.split("-")[0];
+        if (!id) throw new Error("MangaFire title link is missing.");
+        const path = "/titles/" + encodeURIComponent(id);
+        const m = (await this.requestAPI(path)).data;
+        if (!m?.title) throw new Error("MangaFire could not find this title. Try searching again.");
+        let chapters = [];
+        if (this.getPreference("mf_reading_type") === "volumes") chapters = await this.releases(path, "volumes");
+        if (!chapters.length) chapters = await this.releases(path, "chapters");
+        const names = items => (items || []).map(i => i.name || i.title).filter(Boolean);
+        return { name: m.title, imageUrl: this.image(m), link: this.getBaseUrl() + "/title/" + id + (m.slug ? "-" + m.slug : ""),
+            author: names(m.authors).join(", "), artist: names(m.artists).join(", "), genre: names(m.genres),
+            description: (m.synopsis_html || m.synopsisHtml || "").replace(/<[^>]*>/g, " ").trim(),
+            status: ({releasing:0, finished:1, on_hiatus:2, discontinued:3})[m.status] ?? 5, chapters };
     }
 
     async getPageList(url) {
-        var res = await this.requestAPI(url)
-        var urls = [];
-        var headers = this.getHeaders()
-
-        if (!res?.data?.pages?.length) throw new Error("MangaFire returned no pages. Try another chapter or source.");
-        res['data']['pages'].forEach(item => {
-            urls.push({
-                url: item.url,
-                headers
-            })
-        })
-
-        return urls
+        const res = await this.requestAPI(url);
+        const pages = res.data?.pages?.items || res.data?.pages;
+        if (!Array.isArray(pages) || !pages.length) throw new Error("No reader pages returned. Refresh the title and try again.");
+        return pages.map(p => ({ url: p.url, headers: this.getHeaders() }));
     }
 
     getFilterList() {

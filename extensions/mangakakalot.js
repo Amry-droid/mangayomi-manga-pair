@@ -9,7 +9,7 @@ class DefaultExtension extends MProvider {
   get root() { return this.source.baseUrl.replace(/\/$/, ""); }
 
   getHeaders(url) {
-    return { "Accept": "*/*", "Referer": this.root + "/", "User-Agent": "MangaYomi" };
+    return { "Accept": "*/*", "Referer": this.root + "/" };
   }
 
   absolute(value) {
@@ -21,10 +21,15 @@ class DefaultExtension extends MProvider {
 
   async request(url) {
     const response = await this.client.get(this.absolute(url), this.getHeaders(url));
-    if (response.statusCode >= 400) throw new Error("HTTP " + response.statusCode);
-    if (/performing security verification|verify you are human|just a moment/i.test(response.body)) {
-      throw new Error("The site requires browser verification; open it in Mangayomi WebView.");
+    const code = Number(response.statusCode);
+    const html = String(response.body || "").slice(0, 12000);
+    if (code === 403 || /<title[^>]*>[^<]*(just a moment|attention required|security verification|verify you are human)|cf-chl-|challenge-platform/i.test(html)) {
+      const error = new Error("MangaKakalot requires site verification. Open WebView once. If it loops, try a different network or use MangaBat.");
+      error.verificationRequired = true;
+      throw error;
     }
+    if (code === 429) throw new Error("MangaKakalot request limit reached. Wait before retrying.");
+    if (code >= 400) throw new Error("MangaKakalot HTTP " + code);
     return response.body;
   }
 
@@ -255,7 +260,7 @@ class DefaultExtension extends MProvider {
       if (complete.length && !meta.hasMore && (!meta.total || meta.batchSize >= meta.total)) {
         return this.mergeChapters(complete);
       }
-    } catch (error) { /* Fall back to bounded pagination below. */ }
+    } catch (error) { if (error.verificationRequired) throw error; }
 
     const chapters = [];
     let offset = 0;
@@ -264,7 +269,7 @@ class DefaultExtension extends MProvider {
       let raw;
       try { raw = await this.request(endpoint + join + "limit=500&offset=" + offset); }
       catch (error) {
-        if (!chapters.length) throw error;
+        if (error.verificationRequired || !chapters.length) throw error;
         break;
       }
       const page = this.parseChapters(raw, mangaUrl, previous);
@@ -330,7 +335,7 @@ class DefaultExtension extends MProvider {
     if (apiTemplate) {
       const endpoint = apiTemplate.replace("__SLUG__", encodeURIComponent(slug));
       try { apiChapters = await this.fetchApiChapters(endpoint, link, anchorTime); }
-      catch (error) { /* An inline chapter list may still be available. */ }
+      catch (error) { if (error.verificationRequired) throw error; }
     }
     let inlineChapters = this.chaptersFromRows(doc, anchorTime);
     if (!inlineChapters.length) {

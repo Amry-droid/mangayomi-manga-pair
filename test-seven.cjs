@@ -74,6 +74,53 @@ for(const source of require('./repos/index.json')){
    const merged=e.mergeChapters([ch,{url:'/chapter-1',name:'Chapter 1'}],[{...ch,dateUpload:'12345'}]);
    assert.equal(merged.length,2);assert.equal(merged[0].dateUpload,'12345');
  }
+ if(key==='mangafire'){
+   // Exercise the full request path with simulated HTTP responses.
+   const app=new Ext();app.source=source;app.getPreference=()=>null;
+   const calls=[];
+   let response;
+   app.client={get:async(url,headers)=>{
+     calls.push(new URL(url));assert.equal(headers.Accept,'application/json');
+     return response;
+   }};
+   const reply=data=>{response={statusCode:200,body:JSON.stringify(data)}};
+   const title={id:'abc',title:'Sample',slug:'sample',poster:{large:'cover.jpg'}};
+   reply({data:[title],meta:{has_more:true}});
+   const found=await app.search('A & B',2);
+   assert.equal(found.list[0].link,'abc');assert(found.hasNextPage);
+   assert.equal(calls[0].pathname,'/api/v2/titles');
+   assert.equal(calls[0].searchParams.get('keyword'),'A & B');
+   assert.equal(calls[0].searchParams.get('languages[]'),'en');
+   assert.equal(calls[0].searchParams.get('page'),'2');
+   assert.equal((await app.getPopular(1)).list[0].imageUrl,'cover.jpg');
+   assert.equal(calls[1].searchParams.get('order[views_30d]'),'desc');
+   await app.getLatestUpdates(1);assert.equal(calls[2].searchParams.get('order[chapter_updated_at]'),'desc');
+   reply({data:{pages:{items:[{url:'https://images.test/a.jpg'}]}}});
+   assert.equal((await app.getPageList('/chapters/abc'))[0].url,'https://images.test/a.jpg');
+   assert.equal(calls[3].pathname,'/api/v2/chapters/abc');
+   reply({data:[]});assert.deepEqual(await app.search('nothing',1),{list:[],hasNextPage:false});
+   reply({unexpected:true});await assert.rejects(app.getPopular(1),/unexpected list/);
+   response={statusCode:403,body:'Forbidden'};await assert.rejects(app.getPopular(1),/403/);
+   response={statusCode:200,body:'<html>verification</html>'};await assert.rejects(app.getPopular(1),/WebView/);
+   const queue=[{data:title},{data:[{id:'b',number:2,created_at:1577836800}],meta:{last_page:2}},
+     {data:[{id:'a',number:1}],meta:{last_page:2}}];
+   app.client.get=async url=>{calls.push(new URL(url));return {statusCode:200,body:JSON.stringify(queue.shift())}};
+   const detail=await app.getDetail('https://mangafire.to/title/abc-sample');
+   assert.equal(detail.chapters.length,2);assert.equal(detail.chapters[0].dateUpload,'1577836800000');
+   assert.equal(calls.at(-1).pathname,'/api/v2/titles/abc/chapters');
+   assert.equal(calls.at(-1).searchParams.get('page'),'2');
+ }
+ if(key==='mangakakalot'){
+   const app=new Ext();app.source=source;let attempts=0;
+   assert(!('User-Agent' in app.getHeaders()));
+   app.client.get=async()=>{attempts++;return {statusCode:403,body:'Forbidden'}};
+   await assert.rejects(app.fetchApiChapters('/api/test','/manga/test',Date.now()),/WebView/);
+   assert.equal(attempts,1);
+   app.client.get=async()=>({statusCode:200,body:'<title>Just a moment...</title>'});
+   await assert.rejects(app.request('/manga-list/hot-manga'),/verification/);
+   app.client.get=async()=>({statusCode:200,body:'<article>Just a Moment</article>'});
+   assert.match(await app.request('/'),/article/);
+ }
  console.log(key,'passed');
 }
 })();
