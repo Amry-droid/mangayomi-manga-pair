@@ -66,28 +66,6 @@
     "notes": "Choose Finished and Mystery together. Dates depend on the site."
   },
   {
-    "name": "MangaKakalot",
-    "id": 2026092602,
-    "baseUrl": "https://www.mangakakalot.gg",
-    "lang": "en",
-    "typeSource": "single",
-    "iconUrl": "https://www.mangakakalot.gg/favicon.ico",
-    "dateFormat": "",
-    "dateFormatLocale": "",
-    "isNsfw": true,
-    "hasCloudflare": true,
-    "sourceCodeUrl": "https://raw.githubusercontent.com/Amry-droid/mangayomi-manga-pair/main/extensions/mangakakalot.js",
-    "apiUrl": "",
-    "version": "0.0.9",
-    "isManga": true,
-    "itemType": 0,
-    "isFullData": false,
-    "appMinVerReq": "0.5.0",
-    "additionalParams": "",
-    "sourceCodeLanguage": 1,
-    "notes": "Uses app defaults for browser identity. If verification loops in WebView, try another network or MangaBat."
-  },
-  {
     "name": "Weeb Central",
     "id": 693275080,
     "baseUrl": "https://weebcentral.com",
@@ -130,27 +108,5 @@
     "additionalParams": "",
     "sourceCodeLanguage": 1,
     "notes": "Search by year, genre, tags and status."
-  },
-  {
-    "name": "MangaFire",
-    "id": 4012742720,
-    "baseUrl": "https://mangafire.to",
-    "lang": "en",
-    "typeSource": "single",
-    "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://mangafire.to/",
-    "dateFormat": "",
-    "dateFormatLocale": "",
-    "isNsfw": false,
-    "hasCloudflare": false,
-    "sourceCodeUrl": "https://raw.githubusercontent.com/Amry-droid/mangayomi-manga-pair/main/extensions/mangafire.js",
-    "apiUrl": "https://mangafire.to/api/v2",
-    "version": "2.2.0",
-    "isManga": true,
-    "itemType": 0,
-    "isFullData": false,
-    "appMinVerReq": "0.5.0",
-    "additionalParams": "",
-    "sourceCodeLanguage": 1,
-    "notes": "Updated English catalog, chapter lists and reader for API v2."
   }
 ]

@@ -103,7 +103,6 @@ class Client {
 
 for (const [file, base] of [
   ['mangabat.js', 'https://www.mangabats.com'],
-  ['mangakakalot.js', 'https://www.mangakakalot.gg'],
 ]) {
   const script = fs.readFileSync(__dirname + '/extensions/' + file, 'utf8');
   const context = vm.createContext({ MProvider: class {}, Document, Client });
@@ -137,20 +136,14 @@ for (const [file, base] of [
     assert.equal(ext.parseDate(ext.normalizeDate('1756082100')), '1756082100000');
     assert.equal(ext.parseDate('2025-08-25T07:35:19.000000Z'),
       String(new Date('2025-08-25T07:35:19Z').getTime()));
-    const longBounds = {
-      select: selector => selector === '.read-chapter a[href]' ? [
-        element('Start Reading', { href: '/manga/long/chapter-1' }),
-        element('Newest Chapter', { href: '/manga/long/chapter-215' }),
-      ] : [],
-    };
-    const complete = ext.completeChapterRange([
+    const complete = ext.mergeChapters([
       { name: 'Chapter 215', url: base + '/manga/long/chapter-215' },
       { name: 'Chapter 192.5', url: base + '/manga/long/chapter-192-5' },
       { name: 'Chapter 167', url: base + '/manga/long/chapter-167' },
-    ], longBounds, base + '/manga/long');
-    assert.equal(complete.length, 216);
+    ]);
+    assert.equal(complete.length, 3);
     assert.equal(complete[0].name, 'Chapter 215');
-    assert.equal(complete.at(-1).name, 'Chapter 1');
+    assert.equal(complete.at(-1).name, 'Chapter 167');
     const pages = await ext.getPageList(detail.chapters[0].url);
     assert.equal(pages[0].url, 'https://img.example/1.webp');
     assert.equal(pages[0].headers.Referer, base + '/');

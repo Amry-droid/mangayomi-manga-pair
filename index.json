@@ -20,27 +20,5 @@
     "additionalParams": "",
     "sourceCodeLanguage": 1,
     "notes": "Use the Browse filter with an empty search to find completed series."
-  },
-  {
-    "name": "MangaKakalot",
-    "id": 2026092602,
-    "baseUrl": "https://www.mangakakalot.gg",
-    "lang": "en",
-    "typeSource": "single",
-    "iconUrl": "https://www.mangakakalot.gg/favicon.ico",
-    "dateFormat": "",
-    "dateFormatLocale": "",
-    "isNsfw": true,
-    "hasCloudflare": true,
-    "sourceCodeUrl": "https://raw.githubusercontent.com/Amry-droid/mangayomi-manga-pair/main/extensions/mangakakalot.js",
-    "apiUrl": "",
-    "version": "0.0.9",
-    "isManga": true,
-    "itemType": 0,
-    "isFullData": false,
-    "appMinVerReq": "0.5.0",
-    "additionalParams": "",
-    "sourceCodeLanguage": 1,
-    "notes": "Uses app defaults for browser identity. If verification loops in WebView, try another network or MangaBat."
   }
 ]
