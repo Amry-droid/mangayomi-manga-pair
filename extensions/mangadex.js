@@ -1,10 +1,23 @@
 // English MangaDex source for Mangayomi
 class DefaultExtension extends MProvider {
   constructor() { super(); this.client = new Client(); }
-  getHeaders() { return { "User-Agent": "Mangayomi-MangaDex/1.0.0", "Referer": "https://mangadex.org/" }; }
-  getFilterList() { return []; }
+  getHeaders() { return { "User-Agent": "Mangayomi-MangaDex/1.1.0", "Referer": "https://mangadex.org/" }; }
+  getFilterList() {
+    const choose = (name, options) => ({ type_name: "SelectFilter", name, state: 0,
+      values: options.map(([name, value]) => ({ type_name: "SelectOption", name, value })) });
+    return [
+      choose("Status", [["Any",""],["Completed","completed"],["Ongoing","ongoing"],["Hiatus","hiatus"],["Cancelled","cancelled"]]),
+      choose("Genre", [["Any", ""], ...["Mystery", "Psychological", "Thriller", "Horror", "Sci-Fi", "Slice of Life", "Drama", "Adventure", "Action", "Comedy", "Romance", "Fantasy", "Historical", "Supernatural"].map(v => [v,v])]),
+      choose("Sort", [["Best match",""],["Latest updates","latestUploadedChapter"],["Most followed","followedCount"],["Highest rating","rating"]])
+    ];
+  }
+  selected(filters, index) {
+    const f = filters?.[index];
+    return f?.values?.[f.state]?.value || "";
+  }
   async api(path) {
     const response = await this.client.get("https://api.mangadex.org" + path, this.getHeaders());
+    if (response.statusCode === 429) throw new Error("MangaDex request limit reached. Wait a minute and retry.");
     if (response.statusCode >= 400) throw new Error("MangaDex HTTP " + response.statusCode);
     const data = JSON.parse(response.body);
     if (data.result === "error") throw new Error("MangaDex request failed");
@@ -22,16 +35,28 @@ class DefaultExtension extends MProvider {
       link: "https://mangadex.org/title/" + m.id,
       imageUrl: cover ? "https://uploads.mangadex.org/covers/" + m.id + "/" + cover.attributes.fileName + ".256.jpg" : "" };
   }
-  async catalog(page, order, query) {
+  async catalog(page, order, query, extra = "") {
     const offset = (Math.max(1, Number(page) || 1) - 1) * 32;
     const result = await this.api("/manga?includes[]=cover_art&availableTranslatedLanguage[]=en&limit=32&offset=" +
-      offset + "&order[" + order + "]=desc" + (query ? "&title=" + encodeURIComponent(query) : ""));
+      offset + extra + "&order[" + order + "]=desc" + (query ? "&title=" + encodeURIComponent(query) : ""));
     const list = result.data.map(m => this.card(m));
     return { list, hasNextPage: !!list.length && offset + list.length < Math.min(result.total, 10000) };
   }
   async getPopular(page) { return this.catalog(page, "followedCount"); }
   async getLatestUpdates(page) { return this.catalog(page, "latestUploadedChapter"); }
-  async search(query, page) { return query ? this.catalog(page, "relevance", query) : this.getPopular(page); }
+  async search(query, page, filters) {
+    const title = (query || "").trim();
+    const status = this.selected(filters, 0), genre = this.selected(filters, 1);
+    const order = this.selected(filters, 2) || (title ? "relevance" : "followedCount");
+    let extra = status ? "&status[]=" + encodeURIComponent(status) : "";
+    if (genre) {
+      if (!this.tags) this.tags = (await this.api("/manga/tag")).data;
+      const tag = this.tags.find(t => t.attributes.name.en.toLowerCase() === genre.toLowerCase());
+      if (!tag) throw new Error("MangaDex no longer lists this genre. Try another genre.");
+      extra += "&includedTags[]=" + tag.id;
+    }
+    return this.catalog(page, order, title, extra);
+  }
   async getDetail(link) {
     const path = "/manga/" + this.id(link);
     const m = (await this.api(path + "?includes[]=cover_art&includes[]=author")).data;

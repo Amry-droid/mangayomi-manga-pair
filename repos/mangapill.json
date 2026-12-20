@@ -12,13 +12,13 @@
     "hasCloudflare": false,
     "sourceCodeUrl": "https://raw.githubusercontent.com/Amry-droid/mangayomi-manga-pair/main/extensions/mangapill.js",
     "apiUrl": "",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "isManga": true,
     "itemType": 0,
     "isFullData": false,
     "appMinVerReq": "0.5.0",
     "additionalParams": "",
     "sourceCodeLanguage": 1,
-    "notes": "Dates may be unavailable."
+    "notes": "Choose Finished and Mystery together. Dates depend on the site."
   }
 ]

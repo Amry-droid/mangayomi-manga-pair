@@ -45,7 +45,19 @@ class DefaultExtension extends MProvider {
     return this.absolute(value);
   }
 
-  getFilterList() { return []; }
+  getFilterList() {
+    const choose = (name, options) => ({ type_name: "SelectFilter", name, state: 0,
+      values: options.map(([name, value]) => ({ type_name: "SelectOption", name, value })) });
+    return [
+      choose("Status", [["Any",""],["Finished","finished"],["Publishing","publishing"],["Hiatus","on hiatus"],["Discontinued","discontinued"]]),
+      choose("Genre", [["Any", ""], ...["Mystery", "Psychological", "Thriller", "Horror", "Sci-Fi", "Slice of Life", "Drama", "Adventure", "Action", "Comedy", "Romance", "Fantasy", "Historical", "Supernatural"].map(v => [v,v])]),
+      choose("Type", [["Any",""],["Manga","manga"],["One-shot","one-shot"],["Novel","novel"],["Manhua","manhua"]])
+    ];
+  }
+  selected(filters, index) {
+    const f = filters?.[index];
+    return f?.values?.[f.state]?.value || "";
+  }
   async listing(path, page) {
     const doc = await this.document(path);
     const list = [], seen = new Set();
@@ -65,8 +77,13 @@ class DefaultExtension extends MProvider {
   }
   async getPopular(page) { return this.listing("/", page); }
   async getLatestUpdates(page) { return this.listing("/chapters", page); }
-  async search(query, page) {
-    return this.listing("/search?q=" + encodeURIComponent(query || "") + "&page=" + (page || 1), page);
+  async search(query, page, filters) {
+    let path = "/search?q=" + encodeURIComponent((query || "").trim());
+    ["status", "genre", "type"].forEach((key, i) => {
+      const value = this.selected(filters, i);
+      if (value) path += "&" + key + "=" + encodeURIComponent(value);
+    });
+    return this.listing(path + "&page=" + (page || 1), page);
   }
   async getDetail(url) {
     const link = this.absolute(url), doc = await this.document(link);

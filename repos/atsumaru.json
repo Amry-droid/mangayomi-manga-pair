@@ -1,0 +1,24 @@
+[
+  {
+    "name": "Atsumaru",
+    "id": 2829806388,
+    "baseUrl": "https://atsu.moe",
+    "lang": "en",
+    "typeSource": "single",
+    "iconUrl": "https://www.google.com/s2/favicons?sz=256&domain=https://atsu.moe",
+    "dateFormat": "",
+    "dateFormatLocale": "",
+    "isNsfw": false,
+    "hasCloudflare": false,
+    "sourceCodeUrl": "https://raw.githubusercontent.com/Amry-droid/mangayomi-manga-pair/main/extensions/atsumaru.js",
+    "apiUrl": "",
+    "version": "0.0.4",
+    "isManga": true,
+    "itemType": 0,
+    "isFullData": false,
+    "appMinVerReq": "0.5.0",
+    "additionalParams": "",
+    "sourceCodeLanguage": 1,
+    "notes": "Search by year, genre, tags and status."
+  }
+]

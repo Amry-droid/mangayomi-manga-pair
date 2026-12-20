@@ -46,7 +46,7 @@ class DefaultExtension extends MProvider {
     return this.absolute(value);
   }
 
-  // Kept identical to Atsumaru: MChapter.dateUpload is an epoch-ms string.
+  // Based on Atsumaru: MChapter.dateUpload is an epoch-ms string.
   parseDate(value) {
     if (value == null) return "";
     if (typeof value == "number") return value.toString();
@@ -143,7 +143,7 @@ class DefaultExtension extends MProvider {
         imageUrl: this.imageUrl(image),
       });
     }
-    return list;
+    return Array.from(new Map(list.map(item => [item.link, item])).values());
   }
 
   async listing(path, page) {
@@ -164,11 +164,19 @@ class DefaultExtension extends MProvider {
   async getPopular(page) { return this.listing("/manga-list/hot-manga", page); }
   async getLatestUpdates(page) { return this.listing("/manga-list/latest-manga", page); }
   async search(query, page, filters) {
-    if (!query || !query.trim()) return this.getPopular(page);
+    if (!query || !query.trim()) {
+      const mode = Number(filters?.[0]?.state || 0);
+      if (mode === 1) return this.listing("/manga-list/completed-manga", page);
+      if (mode === 2) return this.getLatestUpdates(page);
+      return this.getPopular(page);
+    }
     const slug = encodeURIComponent(query.trim().replace(/\s+/g, "_"));
     return this.listing("/search/story/" + slug, page);
   }
-  getFilterList() { return []; }
+  getFilterList() {
+    return [{ type_name: "SelectFilter", name: "Browse (empty search)", state: 0,
+      values: ["Popular", "Completed", "Latest"].map(name => ({ type_name: "SelectOption", name, value: name })) }];
+  }
 
   parseChapters(raw, mangaUrl, anchorTime) {
     const chapters = [];
@@ -298,28 +306,6 @@ class DefaultExtension extends MProvider {
     });
   }
 
-  completeChapterRange(chapters, doc, mangaUrl) {
-    const bounds = doc.select(".read-chapter a[href]");
-    const startLink = bounds.find(a => /start reading/i.test(this.text(a)));
-    const newestLink = bounds.find(a => /newest chapter/i.test(this.text(a)));
-    if (!startLink || !newestLink) return chapters;
-    const start = this.chapterNumber({ name: this.text(startLink), url: this.attr(startLink, "href") });
-    const newest = this.chapterNumber({ name: this.text(newestLink), url: this.attr(newestLink, "href") });
-    if (!Number.isInteger(start) || !Number.isInteger(newest) || start < 0 || newest < start || newest - start > 5000) {
-      return chapters;
-    }
-    const expected = newest - start + 1;
-    const existingIntegers = new Set(chapters.map(chapter => this.chapterNumber(chapter))
-      .filter(number => Number.isInteger(number) && number >= start && number <= newest));
-    if (existingIntegers.size >= expected) return chapters;
-    const generated = [];
-    for (let number = newest; number >= start; number--) {
-      generated.push({ name: "Chapter " + number,
-        url: mangaUrl.replace(/\/$/, "") + "/chapter-" + number, dateUpload: "" });
-    }
-    return this.mergeChapters(chapters, generated);
-  }
-
   async getDetail(url) {
     const link = this.absolute(url);
     const doc = await this.document(link);
@@ -353,7 +339,6 @@ class DefaultExtension extends MProvider {
       }));
     }
     let chapters = this.mergeChapters(apiChapters, inlineChapters);
-    chapters = this.completeChapterRange(chapters, doc, link);
     if (!chapters.length) {
       throw new Error("No chapters returned by the site. Its chapter API may be blocked or changed.");
     }
